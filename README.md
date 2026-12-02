@@ -1,0 +1,21 @@
+# aegis-lib-tide
+
+潮位観測情報 (気象庁「潮位観測情報」) の取り込みライブラリ。
+Aegis ハブ (aegis-alert-system) の `src/sources/tide.ts` / `src/convert/tide.ts`
+から分離した種別ライブラリの雛形 (判断記録 35 の種別)。
+
+- 変換 (`convert`): データ時刻・観測点マスタ・観測値 JSON の構造化解釈。
+  解釈健全性 (parse-health) を満たさない応答は `ok: false` で返す
+- 巡回 (`source`): `TideSource#fetchSnapshots()` が観測点ごとの下書き
+  (TideDraft) と、健全に取得できた観測点の集合 (fetchedScopes) を返す。
+  観測点単位の失敗はその観測点だけを見送る
+- 型 (`types`): `TideEvent` / `TideDraft` / `TideStandardState`
+  (封筒 `A2sEventBase` は aegis-lib-core が正)
+
+依存: `aegis-lib-core` (ログ・JSON 取得・封筒型)
+
+## テスト
+
+```sh
+npm test   # tsc ビルド + node --test (13件、実フィクスチャ使用)
+```
