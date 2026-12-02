@@ -14,6 +14,30 @@ Aegis ハブ (aegis-alert-system) の `src/sources/tide.ts` / `src/convert/tide.
 
 依存: `aegis-lib-core` (ログ・JSON 取得・封筒型)
 
+Python 版: 兄弟リポジトリ `aegis-lib-tide-py` (同じフィクスチャを
+契約として、出力の一致を契約テストで固定している。二言語方針は
+`../SPLIT-PLAN.md` 参照)
+
+## 使い方
+
+```ts
+import { TideSource } from "aegis-lib-tide";
+
+const snapshots = await new TideSource().fetchSnapshots();
+for (const draft of snapshots.drafts) {
+  console.log(draft.stationName, draft.levelCm, draft.standardState);
+}
+```
+
+```python
+# Python 版 (aegis-lib-tide-py)
+from aegis_lib_tide import TideSource
+
+snapshots = TideSource().fetch_snapshots()
+for draft in snapshots.drafts:
+    print(draft.station_name, draft.level_cm, draft.standard_state)
+```
+
 ## テスト
 
 ```sh
