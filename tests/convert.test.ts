@@ -70,6 +70,7 @@ test("データ時刻: 実データが解釈でき、日付キーが JST の暦�
 test("観測値: 函館の実データから最新値・天文潮位・当日最大が取れる", () => {
   const parsed = parseTideObs(fixtureJson("obs_20261202_102331.json"), "102331");
   assert.ok(parsed.ok);
+  assert.ok(parsed.value);
   // 📌 2026-12-02 の最終点 (23:59:45 JST = 14:59:45 UTC)
   assert.equal(parsed.value.observedAt, "2026-12-02T14:59:45.000Z");
   assert.equal(parsed.value.levelCm, -27);
@@ -82,6 +83,7 @@ test("観測値: 函館の実データから最新値・天文潮位・当日最
 test("観測値: 高松の実データは大きな潮位差でもそのまま取れる", () => {
   const parsed = parseTideObs(fixtureJson("obs_20261202_177231.json"), "177231");
   assert.ok(parsed.ok);
+  assert.ok(parsed.value);
   assert.equal(parsed.value.levelCm, -61);
   assert.equal(parsed.value.departureCm, -5);
   assert.equal(parsed.value.maxLevelCm, 84);
@@ -100,6 +102,7 @@ test("観測値: 末尾の欠測は最後の有効な観測へ寄せる", () => 
     "102331",
   );
   assert.ok(parsed.ok);
+  assert.ok(parsed.value);
   assert.equal(parsed.value.levelCm, 20);
   assert.equal(parsed.value.observedAt, "2026-12-01T15:00:15.000Z");
 });
@@ -116,9 +119,51 @@ test("観測値: 形式異常は解釈失敗にする (空で成功しない)", 
   assert.equal(parseTideObs({ ...base, station_code: "999999" }, "102331").ok, false);
   assert.equal(parseTideObs({ ...base, interval: 0 }, "102331").ok, false);
   assert.equal(parseTideObs({ ...base, tide: [10, 11] }, "102331").ok, false); // 長さ不一致
-  assert.equal(parseTideObs({ ...base, tide: [], departure: [] }, "102331").ok, false);
-  assert.equal(parseTideObs({ ...base, tide: [null], departure: [null] }, "102331").ok, false);
   assert.equal(parseTideObs({ ...base, tide: ["10"] }, "102331").ok, false);
+});
+
+test("観測値: 観測休止中の空ファイルは解釈失敗ではなく観測なし (null) になる", () => {
+  // 📌 2026-12-03 に実測した熊本 188604 の空ファイルそのまま
+  const parsed = parseTideObs(fixtureJson("obs_empty_188604.json"), "188604");
+  assert.ok(parsed.ok);
+  assert.equal(parsed.value, null);
+});
+
+test("観測値: 片方だけ空の長さ不一致は解釈失敗のまま (理由文も不変)", () => {
+  const base = {
+    time: "2026-12-03T00:00:00+09:00",
+    station_code: "188604",
+    interval: 15,
+  };
+  const tideEmpty = parseTideObs({ ...base, tide: [], departure: [1] }, "188604");
+  assert.equal(tideEmpty.ok, false);
+  if (!tideEmpty.ok) {
+    assert.equal(tideEmpty.reason, "観測値の配列長が想定と違います (tide 0 / departure 1)");
+  }
+  const departureEmpty = parseTideObs({ ...base, tide: [10], departure: [] }, "188604");
+  assert.equal(departureEmpty.ok, false);
+  if (!departureEmpty.ok) {
+    assert.equal(departureEmpty.reason, "観測値の配列長が想定と違います (tide 1 / departure 0)");
+  }
+});
+
+test("観測値: 非空なのに全要素 null は観測なしではなく解釈失敗のまま", () => {
+  // 📌 出典の観測なしの形は「空配列」であって「全 null」では
+  // ない。形式変更を観測なしに化けさせない (判断記録 37・38)
+  const parsed = parseTideObs(
+    {
+      time: "2026-12-03T00:00:00+09:00",
+      station_code: "188604",
+      interval: 15,
+      tide: [null, null],
+      departure: [null, null],
+    },
+    "188604",
+  );
+  assert.equal(parsed.ok, false);
+  if (!parsed.ok) {
+    assert.equal(parsed.reason, "観測値に有効な観測点がありません");
+  }
 });
 
 test("基準との位置づけ: level5 / level4 / 基準未満 / 基準なし", () => {

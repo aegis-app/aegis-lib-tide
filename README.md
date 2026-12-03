@@ -8,7 +8,9 @@ Aegis ハブ (aegis-alert-system) の `src/sources/tide.ts` / `src/convert/tide.
   解釈健全性 (parse-health) を満たさない応答は `ok: false` で返す
 - 巡回 (`source`): `TideSource#fetchSnapshots()` が観測点ごとの下書き
   (TideDraft) と、健全に取得できた観測点の集合 (fetchedScopes) を返す。
-  観測点単位の失敗はその観測点だけを見送る
+  観測点単位の失敗はその観測点だけを見送る。観測休止中などで観測値が
+  空の観測点は失敗ではなく「観測なし」として見送り、emptyScopes に
+  集める (変換は ok のまま value: null を返す。判断記録 38)
 - 型 (`types`): `TideEvent` / `TideDraft` / `TideStandardState`
   (封筒 `A2sEventBase` は aegis-lib-core が正)
 
@@ -41,5 +43,5 @@ for draft in snapshots.drafts:
 ## テスト
 
 ```sh
-npm test   # tsc ビルド + node --test (13件、実フィクスチャ使用)
+npm test   # tsc ビルド + node --test (18件、実フィクスチャ使用)
 ```

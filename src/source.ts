@@ -11,10 +11,14 @@
 //   例外として全体を見送る (ハブ側が前回状態を保持する)
 // - 観測点単位の失敗はその観測点だけを見送り、他の観測点の
 //   更新は続ける (障害を「観測なし」と誤読しない)
+// - 観測休止中で観測値が空の観測点 (判断記録 38) は失敗では
+//   なく観測なしとして見送り、emptyScopes に集める。失敗と
+//   同じく取得済みスコープには入れないため、ストアは前回
+//   状態を保持する
 // 📌 巡回量: マスタ (約140KB) + 観測点 166 件の当日ファイル
 // (各最大約40KB)。出典の更新 (5〜10分) に合わせ既定10分間隔
 // で、観測点ファイルは同時取得数を絞って並行取得する
-import { fetchJson, logWarn } from "aegis-lib-core";
+import { fetchJson, logInfo, logWarn } from "aegis-lib-core";
 import {
   TIDE_AREA_URL,
   TIDE_TIME_URL,
@@ -49,6 +53,10 @@ export interface TideSnapshots {
   drafts: TideDraft[];
   fetchedScopes: string[];
   failures: TideFailure[];
+  // 🌊 観測値が空だった観測点 (観測休止中など、その日の観測値が
+  // 公表されていない観測点。判断記録 38)。失敗ではないため
+  // failures には入れないが、取得済みスコープにも入れない
+  emptyScopes: string[];
 }
 
 export class TideSource {
@@ -73,6 +81,7 @@ export class TideSource {
     const drafts: TideDraft[] = [];
     const fetchedScopes: string[] = [];
     const failures: TideFailure[] = [];
+    const emptyScopes: string[] = [];
     const stations = master.value;
     let cursor = 0;
     const worker = async (): Promise<void> => {
@@ -84,6 +93,13 @@ export class TideSource {
           if (!obs.ok) {
             failures.push({ scope: st.code, message: obs.reason });
             logWarn(`潮位観測情報: 観測点 ${st.code} (${st.name}) の観測値を解釈できませんでした (この観測点は見送ります): ${obs.reason}`, "tide");
+            continue;
+          }
+          if (obs.value === null) {
+            // 🌊 観測休止中などで観測値が公表されていない観測点
+            // (判断記録 38)。失敗ではないため failures には入れ
+            // ず、取得済みスコープにも入れない (前回状態を保持)
+            emptyScopes.push(st.code);
             continue;
           }
           const o = obs.value;
@@ -123,7 +139,15 @@ export class TideSource {
     await Promise.all(
       Array.from({ length: Math.min(this.concurrency, stations.length) }, () => worker()),
     );
-    return { drafts, fetchedScopes, failures };
+    if (emptyScopes.length > 0) {
+      // 📌 観測なしは定常的に起こるため、観測点ごとの WARN は
+      // 出さず巡回ごとに1行の INFO に集約する
+      logInfo(
+        `潮位観測情報: ${emptyScopes.length} 件の観測点は観測値が公表されていません (観測休止中など、前回状態を保持します): ${[...emptyScopes].sort().join(", ")}`,
+        "tide",
+      );
+    }
+    return { drafts, fetchedScopes, failures, emptyScopes };
   }
 }
 

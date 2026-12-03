@@ -203,8 +203,18 @@ export interface TideObs {
 
 // 🌊 観測値ファイルを読む。検証: 観測点コードの一致、間隔が
 // 正の数、tide / departure が同じ長さの配列で要素は数値か
-// null、有効な観測 (両方が数値の点) が1つ以上あること
-export function parseTideObs(json: unknown, expectedCode: string): TideParse<TideObs> {
+// null、有効な観測 (両方が数値の点) が1つ以上あること。
+// 📌 例外として、観測休止中の観測点は出典が包 (time /
+// station_code / interval) は健全なまま tide / departure を
+// 両方とも空配列で返す (2026-12-03 に熊本 188604・浦河
+// 102282・八代 188602 ほか9点で実測)。これは「その日は観測
+// 値が公表されていない」正当な状態であり、解釈失敗では
+// なく value: null (観測なし) として返す (判断記録 38)。
+// 包の検証を通った後の空だけを観測なしと認めるため、形式
+// 変更が空に化けることはない。非空なのに全要素 null の
+// ファイルは出典の観測なしの形ではないため、従来どおり
+// 解釈失敗にする (判断記録 37)
+export function parseTideObs(json: unknown, expectedCode: string): TideParse<TideObs | null> {
   if (typeof json !== "object" || json === null || Array.isArray(json)) {
     return fail("観測値がオブジェクトではありません");
   }
@@ -225,8 +235,13 @@ export function parseTideObs(json: unknown, expectedCode: string): TideParse<Tid
   if (!Array.isArray(tide) || !Array.isArray(departure)) {
     return fail("観測値の tide / departure が配列ではありません");
   }
-  if (tide.length !== departure.length || tide.length === 0 || tide.length > 200000) {
+  if (tide.length !== departure.length || tide.length > 200000) {
     return fail(`観測値の配列長が想定と違います (tide ${tide.length} / departure ${departure.length})`);
+  }
+  if (tide.length === 0) {
+    // 🌊 観測休止中の観測点: 包は健全で観測値だけが空 =
+    // その日の観測値が公表されていない (観測なし)
+    return { ok: true, value: null };
   }
   let latestIdx = -1;
   let maxLevel = -Infinity;

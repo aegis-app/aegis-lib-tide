@@ -1,6 +1,6 @@
 {
   "name": "aegis-lib-tide",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "潮位観測情報 (気象庁「潮位観測情報」) の取り込みライブラリ (Aegis ハブ種別ライブラリ)",
   "type": "module",
   "main": "dist/src/index.js",
